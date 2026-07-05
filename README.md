@@ -100,17 +100,22 @@ The live widget appears above the editor with a green border and shows:
 
 ```
 ┌──────────────────────────────────────────────────┐
-│ 📋 TODO · 3 tasks                                 │
+│ TODO · 3 tasks                                    │
 │   2 pending · 1 active                            │
-│   ⚪ T-001 [HIGH] Build StorefrontController · Ultron │
-│   ⚪ T-002 [MED]  Port landing.html · Maya        │
-│   🔵 T-003 [LOW]  Verify storefront routes · Quinn │
+│   [ ] T-001 [HIGH] Build StorefrontController · Ultron │
+│   [ ] T-002 [MED]  Port landing.html · Maya       │
+│   [•] T-003 [LOW]  Verify storefront routes · Quinn │
 └──────────────────────────────────────────────────┘
 ```
 
-Status icons: ⚪ pending, 🔵 in-progress, ✅ done, 🔴 blocked
+Status icons: `[ ]` pending, `[•]` in-progress, `[x]` done, `[!]` blocked
 
 ## Changelog
+
+### v1.2.0
+
+- **ASCII status icons** — Replaced emoji status icons with ASCII equivalents (`[ ]`, `[•]`, `[x]`, `[!]`) for universal terminal compatibility and cleaner rendering.
+- Removed clipboard emoji from widget header.
 
 ### v1.1.0
 

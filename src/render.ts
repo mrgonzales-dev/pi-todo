@@ -3,7 +3,7 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Container, Text, type Component } from "@earendil-works/pi-tui";
+import { Container, Text, type Component, type TUI } from "@earendil-works/pi-tui";
 import type { TodoItem, TodoStatus, TodoPriority } from "./store.ts";
 
 type Theme = ExtensionContext["ui"]["theme"];
@@ -81,10 +81,10 @@ class BorderedBox implements Component {
 }
 
 const STATUS_ICON: Record<TodoStatus, string> = {
-	pending: "⚪",
-	"in-progress": "🔵",
-	done: "✅",
-	blocked: "🔴",
+	pending: "[ ]",
+	"in-progress": "[•]",
+	done: "[x]",
+	blocked: "[!]",
 };
 
 const PRIORITY_LABEL: Record<TodoPriority, string> = {
@@ -112,7 +112,7 @@ export function buildWidgetLines(items: TodoItem[], theme: Theme, width: number)
 	if (items.length === 0) return [];
 
 	const lines: string[] = [];
-	const header = `${theme.fg("accent", theme.bold("📋 TODO"))} ${theme.fg("dim", `· ${items.length} task${items.length === 1 ? "" : "s"}`)}`;
+	const header = `${theme.fg("accent", theme.bold("TODO"))} ${theme.fg("dim", `· ${items.length} task${items.length === 1 ? "" : "s"}`)}`;
 	lines.push(truncate(header, width));
 
 	const pending = items.filter((i) => i.status === "pending").length;

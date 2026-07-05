@@ -337,7 +337,7 @@ function formatListText(items: TodoItem[]): string {
 	if (items.length === 0) return "No todo items.";
 	const lines: string[] = [];
 	for (const item of items) {
-		const icon = item.status === "done" ? "✅" : item.status === "in-progress" ? "🔵" : item.status === "blocked" ? "🔴" : "⚪";
+		const icon = item.status === "done" ? "[x]" : item.status === "in-progress" ? "[•]" : item.status === "blocked" ? "[!]" : "[ ]";
 		const assignee = item.assignee ? ` · ${item.assignee}` : "";
 		const blocked = item.blockedBy ? ` (blocked by ${item.blockedBy})` : "";
 		lines.push(`${icon} ${item.id} [${item.priority.toUpperCase()}] ${item.text}${assignee}${blocked}`);

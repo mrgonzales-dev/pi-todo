@@ -1,6 +1,6 @@
 {
   "name": "pi-todo",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Persistent per-project todo tracker with live TUI widget for Pi",
   "author": "mrg2400xx",
   "license": "MIT",
