@@ -13,6 +13,7 @@ import { Text, type Component } from "@earendil-works/pi-tui";
 import { TodoParams } from "./schemas.ts";
 import {
 	addItem,
+	bulkApply,
 	clearCompleted,
 	listItems,
 	readStore,
@@ -20,6 +21,8 @@ import {
 	reorderItem,
 	toggleItem,
 	updateItem,
+	type BulkOperationInput,
+	type BulkResult,
 	type TodoItem,
 	type TodoPriority,
 	type TodoStatus,
@@ -53,6 +56,7 @@ interface TodoDetails {
 	removed?: number;
 	moved?: boolean;
 	error?: string;
+	bulk?: BulkResult;
 }
 
 export default function registerTodoExtension(pi: ExtensionAPI): void {
@@ -69,14 +73,17 @@ Actions:
 - list: List all items, optionally filtered by status (optional: filter)
 - clear: Remove all completed items
 - reorder: Move an item up or down in the list (requires id, direction)
+- bulk: Apply multiple operations in one call (requires operations array). Each op: { op: "add"|"update"|"toggle"|"remove", id?, text?, status?, priority?, assignee?, blockedBy? }. Best-effort — valid ops apply even if others fail; per-op results returned. Use this for parallel task setup (e.g., add 5 tasks with assignees and dependencies in one call).
 
-Only the main agent can modify the todo list. Subagents cannot call this tool.`,
+Only the main agent can modify the todo list. Subagents cannot call this tool. The main agent must verify a subagent's work is actually complete before marking its todo item done.`,
 		parameters: TodoParams,
 		promptSnippet: "Manage a persistent todo list with add, update, toggle, remove, list, clear, and reorder actions.",
 		promptGuidelines: [
 			"Use the todo tool to track multi-step tasks — add items before starting work, toggle to in-progress when beginning, toggle to done when complete.",
 			"Always set the assignee field to the agent doing the work (e.g. Ultron, Marcus, Quinn, Maya).",
 			"Use blockedBy to mark tasks that can't start until another task is done.",
+			"Use the bulk action to set up multiple tasks in one call when planning parallel work — avoid repeated single add calls.",
+			"Before marking a subagent's task done, verify its work is actually complete. Never take a subagent's 'done' report at face value — check the output.",
 		],
 
 		async execute(toolCallId, params, _signal, _onUpdate, ctx): Promise<AgentToolResult<TodoDetails>> {
@@ -236,6 +243,35 @@ Only the main agent can modify the todo list. Subagents cannot call this tool.`,
 						};
 					}
 
+					case "bulk": {
+						if (!params.operations || !Array.isArray(params.operations) || params.operations.length === 0) {
+							return {
+								content: [{ type: "text", text: "Error: 'operations' array is required for bulk action and must not be empty." }],
+								isError: true,
+								details: { action: "bulk", items: [], error: "operations array is required" },
+							};
+						}
+						const ops: BulkOperationInput[] = params.operations.map((op) => ({
+							op: op.op as BulkOperationInput["op"],
+							id: op.id,
+							text: op.text,
+							status: op.status as TodoStatus | undefined,
+							priority: op.priority as TodoPriority | undefined,
+							assignee: op.assignee,
+							blockedBy: op.blockedBy,
+						}));
+						const result = bulkApply(cwd, ops);
+						refreshWidget(pi, cwd);
+						const summary = `Bulk: ${result.succeeded} succeeded, ${result.failed} failed (${result.items.length} total items).`;
+						const failures = result.failed > 0
+							? "\n" + result.results.filter((r) => !r.success).map((r) => `  ✗ ${r.op}${r.id ? ` ${r.id}` : ""}: ${r.error}`).join("\n")
+							: "";
+						return {
+							content: [{ type: "text", text: summary + failures }],
+							details: { action: "bulk", items: result.items, bulk: result },
+						};
+					}
+
 					default:
 						return {
 							content: [{ type: "text", text: `Error: Unknown action '${params.action}'.` }],
@@ -261,6 +297,10 @@ Only the main agent can modify the todo list. Subagents cannot call this tool.`,
 			if (action === "add" && args.text) {
 				const preview = args.text.length > 50 ? `${args.text.slice(0, 49)}…` : args.text;
 				return new Text(`${theme.fg("toolTitle", theme.bold("todo "))}add ${theme.fg("accent", `"${preview}"`)}`, 0, 0);
+			}
+			if (action === "bulk" && args.operations) {
+				const count = Array.isArray(args.operations) ? args.operations.length : 0;
+				return new Text(`${theme.fg("toolTitle", theme.bold("todo "))}bulk ${theme.fg("accent", `${count} ops`)}`, 0, 0);
 			}
 			const target = args.id || "";
 			return new Text(`${theme.fg("toolTitle", theme.bold("todo "))}${action}${target ? ` ${theme.fg("accent", target)}` : ""}`, 0, 0);

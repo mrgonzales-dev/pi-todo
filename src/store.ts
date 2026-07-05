@@ -161,3 +161,153 @@ export function reorderItem(cwd: string, id: string, direction: "up" | "down"): 
 	writeStore(cwd, store);
 	return true;
 }
+
+/** Shape of a single bulk operation */
+export interface BulkOperationInput {
+	op: "add" | "update" | "toggle" | "remove";
+	id?: string;
+	text?: string;
+	status?: TodoStatus;
+	priority?: TodoPriority;
+	assignee?: string;
+	blockedBy?: string;
+}
+
+/** Per-op result in the bulk response */
+export interface BulkOpResult {
+	op: BulkOperationInput["op"];
+	id?: string;
+	success: boolean;
+	error?: string;
+	item?: TodoItem;
+}
+
+/** Bulk result returned to the tool caller */
+export interface BulkResult {
+	items: TodoItem[];
+	results: BulkOpResult[];
+	succeeded: number;
+	failed: number;
+}
+
+/**
+ * Apply a batch of operations in a single read-modify-write cycle.
+ * Best-effort: valid ops apply even if others fail. Per-op results returned.
+ * Never aborts the batch on a single op failure.
+ */
+export function bulkApply(cwd: string, operations: BulkOperationInput[]): BulkResult {
+	const store = readStore(cwd);
+	const now = new Date().toISOString();
+	const results: BulkOpResult[] = [];
+	let succeeded = 0;
+	let failed = 0;
+
+	const cycle: Record<TodoStatus, TodoStatus> = {
+		pending: "in-progress",
+		"in-progress": "done",
+		done: "pending",
+		blocked: "in-progress",
+	};
+
+	for (const operation of operations) {
+		try {
+			switch (operation.op) {
+				case "add": {
+					if (!operation.text) {
+						failed += 1;
+						results.push({ op: "add", success: false, error: "text is required for add" });
+						break;
+					}
+					store.counter += 1;
+					const item: TodoItem = {
+						id: nextId(store.counter),
+						text: operation.text,
+						status: "pending",
+						priority: operation.priority ?? DEFAULT_PRIORITY,
+						assignee: operation.assignee ?? null,
+						createdAt: now,
+						updatedAt: now,
+						blockedBy: operation.blockedBy ?? null,
+					};
+					store.items.push(item);
+					succeeded += 1;
+					results.push({ op: "add", id: item.id, success: true, item });
+					break;
+				}
+
+				case "update": {
+					if (!operation.id) {
+						failed += 1;
+						results.push({ op: "update", success: false, error: "id is required for update" });
+						break;
+					}
+					const item = store.items.find((i) => i.id === operation.id);
+					if (!item) {
+						failed += 1;
+						results.push({ op: "update", id: operation.id, success: false, error: "item not found" });
+						break;
+					}
+					if (operation.text !== undefined) item.text = operation.text;
+					if (operation.status !== undefined) item.status = operation.status;
+					if (operation.priority !== undefined) item.priority = operation.priority;
+					if (operation.assignee !== undefined) item.assignee = operation.assignee;
+					if (operation.blockedBy !== undefined) item.blockedBy = operation.blockedBy;
+					item.updatedAt = now;
+					succeeded += 1;
+					results.push({ op: "update", id: item.id, success: true, item });
+					break;
+				}
+
+				case "toggle": {
+					if (!operation.id) {
+						failed += 1;
+						results.push({ op: "toggle", success: false, error: "id is required for toggle" });
+						break;
+					}
+					const item = store.items.find((i) => i.id === operation.id);
+					if (!item) {
+						failed += 1;
+						results.push({ op: "toggle", id: operation.id, success: false, error: "item not found" });
+						break;
+					}
+					item.status = cycle[item.status];
+					item.updatedAt = now;
+					succeeded += 1;
+					results.push({ op: "toggle", id: item.id, success: true, item });
+					break;
+				}
+
+				case "remove": {
+					if (!operation.id) {
+						failed += 1;
+						results.push({ op: "remove", success: false, error: "id is required for remove" });
+						break;
+					}
+					const before = store.items.length;
+					store.items = store.items.filter((i) => i.id !== operation.id);
+					if (store.items.length === before) {
+						failed += 1;
+						results.push({ op: "remove", id: operation.id, success: false, error: "item not found" });
+						break;
+					}
+					succeeded += 1;
+					results.push({ op: "remove", id: operation.id, success: true });
+					break;
+				}
+
+				default: {
+					failed += 1;
+					results.push({ op: operation.op, success: false, error: `unknown op '${operation.op}'` });
+					break;
+				}
+			}
+		} catch (error) {
+			failed += 1;
+			const msg = error instanceof Error ? error.message : String(error);
+			results.push({ op: operation.op, id: operation.id, success: false, error: msg });
+		}
+	}
+
+	writeStore(cwd, store);
+	return { items: store.items, results, succeeded, failed };
+}
